@@ -1,0 +1,19 @@
+{
+  "name": "Tri-Pace Analyzer - Triatlón",
+  "short_name": "Tri-Pace",
+  "description": "Analizador de entrenamientos Strava, series de triatlón y calculadora bidireccional",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
