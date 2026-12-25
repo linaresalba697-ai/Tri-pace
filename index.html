@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tri-Pace Analyzer • Triatlón</title>
+  <meta name="theme-color" content="#090d16" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #090d16;
+      --surface: #111827;
+      --surface-2: #1a2333;
+      --border: #263248;
+      --text: #f3f6fc;
+      --muted: #8b9bb4;
+      --primary: #00f5d4;       /* Turquesa Abisal */
+      --primary-dim: rgba(0, 245, 212, 0.14);
+      --gold: #fbbf24;          /* Ámbar Dorado */
+      --gold-dim: rgba(251, 191, 36, 0.15);
+      --danger: #fb7185;
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding-bottom: 76px;
+    }
+
+    header {
+      background: rgba(17, 24, 39, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 18px;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .logo {
+      font-weight: 800;
+      font-size: 1.1rem;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .logo span {
+      color: var(--primary);
+    }
+
+    .pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--primary-dim);
+      color: var(--primary);
+      border: 1px solid rgba(0, 245, 212, 0.3);
+    }
+
+    main {
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      flex: 1;
+    }
+
+    .tab-view {
+      display: none;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .tab-view.active {
+      display: flex;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .card-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--text);
+    }
+
+    .card-title small {
+      color: var(--gold);
+      font-weight: 600;
+    }
+
+    /* Botones e Inputs */
+    .btn {
+      background: var(--primary);
+      color: #061316;
+      border: none;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-outline {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-gold {
+      background: var(--gold-dim);
+      color: var(--gold);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    @media (min-width: 680px) {
+      .grid-4 { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    .metric-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .metric-box .lbl {
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .metric-box .val {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--primary);
+    }
+
+    .metric-box .val.gold {
+      color: var(--gold);
+    }
+
+    /* Mapa y Gráfica */
+    #map {
+      height: 270px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      z-index: 1;
+    }
+
+    canvas#chart {
+      width: 100%;
+      height: 160px;
+      background: var(--surface-2);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    /* Diagnóstico */
+    .advice-item {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border-left: 3px solid var(--primary);
+      font-size: 0.85rem;
+      line-height: 1.45;
+      margin-bottom: 8px;
+    }
+
+    .advice-item.warn {
+      border-left-color: var(--gold);
+    }
+
+    /* Tablas */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+    }
+
+    th, td {
+      padding: 9px 8px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    /* Controles Calculadora y Factores */
+    .seg-control {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--surface-2);
+      padding: 5px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .seg-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 9px;
+      border-radius: 9px;
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: var(--primary);
+      color: #061316;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .field input, .field select {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      outline: none;
+    }
+
+    .toggle-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.83rem;
+      cursor: pointer;
+    }
+
+    .toggle-chip input {
+      accent-color: var(--primary);
+      width: 17px;
+      height: 17px;
+    }
+
+    /* Navegación Inferior */
+    nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(17, 24, 39, 0.95);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+      z-index: 1000;
+    }
+
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .nav-btn.active {
+      color: var(--primary);
+    }
+
+    .nav-btn span {
+      font-size: 1.2rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">⚡ TRI-PACE <span>ANALYZER</span></div>
+    <div class="pill" id="statusPill">LISTO OFFLINE</div>
+  </header>
+
+  <main>
+    <!-- PESTAÑA 1: ANÁLISIS STRAVA (GPX / TCX) -->
+    <section id="tab-strava" class="tab-view active">
+      <div class="card">
+        <div class="card-title">
+          <span>📥 Importar entrenamiento de Strava</span>
+          <small>.GPX / .TCX</small>
+        </div>
+        <p style="font-size:0.83rem; color:var(--muted); margin-bottom:12px;">
+          En Strava web abre tu actividad → <strong>•••</strong> → <em>Exportar GPX</em> o <em>Exportar original (TCX)</em> y súbelo aquí.
+        </p>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <label class="btn" style="cursor:pointer;">
+            📂 Subir archivo Strava
+            <input type="file" id="fileInput" accept=".gpx,.tcx" hidden />
+          </label>
+          <button class="btn btn-gold" onclick="loadSampleWorkout()">⚡ Cargar sesión de prueba</button>
+        </div>
+      </div>
+
+      <div class="grid-4" id="summaryMetrics">
+        <div class="metric-box"><div class="lbl">Distancia</div><div class="val" id="mDist">--</div></div>
+        <div class="metric-box"><div class="lbl">Tiempo mov.</div><div class="val" id="mTime">--</div></div>
+        <div class="metric-box"><div class="lbl">Ritmo medio</div><div class="val gold" id="mPace">--</div></div>
+        <div class="metric-box"><div class="lbl">Desnivel + / Pulso</div><div class="val" id="mElevHr">--</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🗺️ Mapa de esfuerzo del recorrido</span><small>Turquesa: suave • Ámbar/Rojo: intenso</small></div>
+        <div id="map"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>📈 Perfil de Altitud y Pulso</span></div>
+        <canvas id="chart" width="800" height="220"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🧠 Diagnóstico inteligente y aspectos a mejorar</span></div>
+        <div id="diagnosisList">
+          <div class="advice-item">Sube un archivo GPX/TCX o carga la sesión de prueba para analizar deriva cardíaca, estrategia de ritmo y técnica.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>⏱️ Parciales por kilómetro (Splits)</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Km</th><th>Ritmo</th><th>Desnivel</th><th>Pulso</th><th>Cadencia</th></tr>
+            </thead>
+            <tbody id="splitsBody">
+              <tr><td colspan="5" style="color:var(--muted);">Sin datos cargados aún.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PESTAÑA 2: SERIES TRIATLÓN Y FACTORES VARIABLES -->
+    <section id="tab-intervals" class="tab-view">
+      <div class="card">
+        <div class="card-title"><span>🏊🚴🏃 Análisis de Series y Factores Contextuales</span></div>
+        <div class="seg-control" id="discSelector">
+          <button class="seg-btn active" data-disc="run" onclick="selectIntervalDisc('run', this)">🏃 Carrera</button>
+          <button class="seg-btn" data-disc="bike" onclick="selectIntervalDisc('bike', this)">🚴 Ciclismo</button>
+          <button class="seg-btn" data-disc="swim" onclick="selectIntervalDisc('swim', this)">🏊 Natación</button>
+        </div>
+
+        <div class="grid-2" style="margin-top:12px;">
+          <label class="toggle-chip">
+            <span>🌡️ Calor (>24 °C)</span>
+            <input type="checkbox" id="facHeat" onchange="renderIntervalsAnalysis()" />
+          </label>
+          <label class="toggle-chip">
+            <span>💨 Viento en contra</span>
+            <input type="checkbox" id="facWind" onchange="renderIntervalsAnalysis()" />
+          </label>
+          <label class="toggle-chip">
+            <span>🧱 Transición Brick (T2)</span>
+            <input type="checkbox" id="facBrick" onchange="renderIntervalsAnalysis()" />
+          </label>
+          <label class="toggle-chip">
+            <span>⚡ Material Aero / Carbono / Neo</span>
+            <input type="checkbox" id="facGear" onchange="renderIntervalsAnalysis()" />
+          </label>
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <div class="metric-box"><div class="lbl">Consistencia</div><div class="val" id="intConsistency">97.4%</div></div>
+        <div class="metric-box"><div class="lbl">Ritmo real medio</div><div class="val" id="intAvgReal">3:42/km</div></div>
+        <div class="metric-box"><div class="lbl">Ritmo equivalente</div><div class="val gold" id="intAvgNorm">3:42/km</div></div>
+        <div class="metric-box"><div class="lbl">Recup. Pulso (60s)</div><div class="val" id="intHrr">-38 bpm</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>📋 Desglose por repetición (Bloque detectado / simulado)</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Serie</th><th>Distancia</th><th>Tiempo</th><th>Ritmo Real</th><th>Ritmo Ajustado</th><th>Pulso</th></tr>
+            </thead>
+            <tbody id="intervalsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🎯 Lectura fisiológica de las series</span></div>
+        <div id="intervalDiagnosis"></div>
+      </div>
+    </section>
+
+    <!-- PESTAÑA 3: CALCULADORA BIDIRECCIONAL DE SERIES -->
+    <section id="tab-calc" class="tab-view">
+      <div class="card">
+        <div class="card-title"><span>🧮 Calculadora Bidireccional de Entrenamientos</span><small>Ritmo ⇄ Tiempo</small></div>
+
+        <div class="seg-control" style="margin-bottom:12px;">
+          <button class="seg-btn active" onclick="setCalcDisc('run', this)">🏃 Carrera (/km)</button>
+          <button class="seg-btn" onclick="setCalcDisc('bike', this)">🚴 Bici (km/h)</button>
+          <button class="seg-btn" onclick="setCalcDisc('swim', this)">🏊 Agua (/100m)</button>
+        </div>
+
+        <div class="seg-control" style="grid-template-columns:1fr 1fr; margin-bottom:14px;">
+          <button class="seg-btn active" id="modePaceToTime" onclick="setCalcMode('paceToTime')">Tengo Ritmo → Ver Tiempos</button>
+          <button class="seg-btn" id="modeTimeToPace" onclick="setCalcMode('timeToPace')">Tengo Tiempo → Ver Ritmo</button>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label>Número de series</label>
+            <input type="number" id="calcReps" value="4" min="1" max="50" oninput="recalculate()" />
+          </div>
+          <div class="field">
+            <label>Distancia por serie (metros)</label>
+            <input type="number" id="calcDist" value="400" min="25" step="25" oninput="recalculate()" />
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top:10px;">
+          <div class="field" id="inputPaceWrap">
+            <label id="paceInputLabel">Ritmo objetivo (mm:ss /km)</label>
+            <input type="text" id="calcPace" value="03:45" placeholder="03:45" oninput="recalculate()" />
+          </div>
+          <div class="field" id="inputTimeWrap" style="display:none;">
+            <label>Tiempo objetivo por serie (mm:ss)</label>
+            <input type="text" id="calcTargetTime" value="01:30" placeholder="01:30" oninput="recalculate()" />
+          </div>
+          <div class="field">
+            <label>Descanso entre series (mm:ss)</label>
+            <input type="text" id="calcRest" value="01:15" placeholder="01:15" oninput="recalculate()" />
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top:10px;">
+          <div class="field">
+            <label>Factor viento / pendiente (%)</label>
+            <select id="calcEnvFactor" onchange="recalculate()">
+              <option value="0">Condiciones neutras (0%)</option>
+              <option value="0.025">Calor / Viento suave (+2.5% más lento)</option>
+              <option value="0.05">Cuesta / Viento fuerte / Brick (+5%)</option>
+              <option value="-0.02">Viento a favor / Placa carbono / Neo (-2%)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Presets rápidos</label>
+            <select onchange="applyPreset(this.value)">
+              <option value="">Elegir ejemplo...</option>
+              <option value="run,4,400,03:40,01:15">🏃 4 x 400m a 3:40/km</option>
+              <option value="run,6,1000,04:05,01:30">🏃 6 x 1000m a 4:05/km</option>
+              <option value="swim,10,100,01:35,00:20">🏊 10 x 100m a 1:35/100m</option>
+              <option value="bike,3,10000,36.5,03:00">🚴 3 x 10km a 36.5 km/h</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <div class="metric-box"><div class="lbl">Tiempo / Serie</div><div class="val" id="resRepTime">01:30.0</div></div>
+        <div class="metric-box"><div class="lbl">Ritmo Calculado</div><div class="val gold" id="resPace">03:45 /km</div></div>
+        <div class="metric-box"><div class="lbl">Tiempo Total Trabajo</div><div class="val" id="resWorkTotal">06:00</div></div>
+        <div class="metric-box"><div class="lbl">Duración Sesión</div><div class="val" id="resSessionTotal">09:45</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>⏱️ Parciales de paso dentro de cada serie</span><small id="resAdjustedNote">Ajuste ambiental: 0%</small></div>
+        <div id="repSplitsGrid" class="grid-4"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🏁 Proyección equivalente en competición</span></div>
+        <div id="raceProjections" class="grid-2"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button class="nav-btn active" onclick="switchTab('strava', this)"><span>📊</span>Strava GPX</button>
+    <button class="nav-btn" onclick="switchTab('intervals', this)"><span>⚡</span>Series Tri</button>
+    <button class="nav-btn" onclick="switchTab('calc', this)"><span>🧮</span>Calculadora</button>
+  </nav>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    let map, routeGroup;
+    let calcDisc = 'run';
+    let calcMode = 'paceToTime';
+    let intervalDisc = 'run';
+
+    // --- NAVEGACIÓN ---
+    function switchTab(id, btn) {
+      document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
+      document.getElementById('tab-' + id).classList.add('active');
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      if (id === 'strava' && map) setTimeout(() => map.invalidateSize(), 100);
+    }
+
+    // --- MAPA ---
+    function initMap() {
+      map = L.map('map', { zoomControl: false }).setView([43.263, -2.935], 13);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        maxZoom: 18,
+        attribution: '© OpenStreetMap • CartoDB'
+      }).addTo(map);
+      routeGroup = L.layerGroup().addTo(map);
+    }
+
+    // --- PARSER GPX / TCX ---
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => parseActivityXML(ev.target.result);
+      reader.readAsText(file);
+    });
+
+    function haversine(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function parseActivityXML(xmlStr) {
+      const doc = new DOMParser().parseFromString(xmlStr, 'text/xml');
+      const trkpts = Array.from(doc.querySelectorAll('trkpt'));
+      const tcxs = Array.from(doc.querySelectorAll('Trackpoint'));
+      const points = [];
+
+      if (trkpts.length > 0) {
+        trkpts.forEach(pt => {
+          const lat = parseFloat(pt.getAttribute('lat'));
+          const lon = parseFloat(pt.getAttribute('lon'));
+          const ele = parseFloat(pt.querySelector('ele')?.textContent || '0');
+          const timeStr = pt.querySelector('time')?.textContent;
+          const time = timeStr ? new Date(timeStr).getTime() : null;
+          const hr = parseFloat(pt.querySelector('hr')?.textContent || '0');
+          const cad = parseFloat(pt.querySelector('cad')?.textContent || '0');
+          if (!isNaN(lat) && !isNaN(lon)) points.push({ lat, lon, ele, time, hr, cad });
+        });
+      } else if (tcxs.length > 0) {
+        tcxs.forEach(tp => {
+          const lat = parseFloat(tp.querySelector('LatitudeDegrees')?.textContent || 'NaN');
+          const lon = parseFloat(tp.querySelector('LongitudeDegrees')?.textContent || 'NaN');
+          const ele = parseFloat(tp.querySelector('AltitudeMeters')?.textContent || '0');
+          const timeStr = tp.querySelector('Time')?.textContent;
+          const time = timeStr ? new Date(timeStr).getTime() : null;
+          const hr = parseFloat(tp.querySelector('HeartRateBpm Value')?.textContent || '0');
+          const cad = parseFloat(tp.querySelector('Cadence')?.textContent || '0');
+          if (!isNaN(lat) && !isNaN(lon)) points.push({ lat, lon, ele, time, hr, cad });
+        });
+      }
+
+      if (points.length < 2) {
+        alert('No se encontraron suficientes puntos GPS válidos en el archivo.');
+        return;
+      }
+      analyzePoints(points);
+    }
+
+    function loadSampleWorkout() {
+      // Simula un entrenamiento progresivo de 10 km en Bilbao con cambios de ritmo y desnivel
+      const baseLat = 43.268, baseLon = -2.945;
+      const points = [];
+      let t = Date.now() - 3600000;
+      for (let i = 0; i <= 200; i++) {
+        const angle = (i / 200) * Math.PI * 2;
+        const lat = baseLat + Math.sin(angle) * 0.014;
+        const lon = baseLon + Math.cos(angle) * 0.022;
+        const ele = 15 + Math.sin(angle * 2) * 35 + (i > 120 ? 25 : 0);
+        const speedFactor = i > 100 ? 0.88 : 1.0; // segunda mitad más rápida
+        t += Math.round(13500 * speedFactor);
+        const hr = Math.round(142 + (i / 200) * 28 + Math.sin(angle * 2) * 6);
+        const cad = i > 100 ? 178 : 171;
+        points.push({ lat, lon, ele, time: t, hr, cad });
+      }
+      analyzePoints(points);
+    }
+
+    function formatPace(secPerKm) {
+      if (!isFinite(secPerKm) || secPerKm <= 0) return '--';
+      const m = Math.floor(secPerKm / 60);
+      const s = Math.round(secPerKm % 60);
+      return `${m}:${String(s).padStart(2, '0')} /km`;
+    }
+
+    function formatDuration(totalSec) {
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = Math.round(totalSec % 60);
+      return h > 0
+        ? `${h}h ${String(m).padStart(2, '0')}m`
+        : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function analyzePoints(points) {
+      routeGroup.clearLayers();
+      let totalDist = 0, totalTime = 0, elevGain = 0;
+      let hrSum = 0, hrCount = 0;
+      const splits = [];
+      let splitDist = 0, splitTime = 0, splitElev = 0, splitHr = [], splitCad = [];
+
+      const latlngs = [];
+
+      for (let i = 1; i < points.length; i++) {
+        const p1 = points[i - 1], p2 = points[i];
+        const d = haversine(p1.lat, p1.lon, p2.lat, p2.lon);
+        const dt = (p1.time && p2.time) ? Math.max(1, (p2.time - p1.time) / 1000) : 5;
+        const dEle = p2.ele - p1.ele;
+
+        totalDist += d;
+        totalTime += dt;
+        if (dEle > 0.3) elevGain += dEle;
+        if (p2.hr > 0) { hrSum += p2.hr; hrCount++; }
+
+        splitDist += d;
+        splitTime += dt;
+        if (dEle > 0) splitElev += dEle;
+        if (p2.hr > 0) splitHr.push(p2.hr);
+        if (p2.cad > 0) splitCad.push(p2.cad);
+
+        const pace = d > 0 ? (dt / (d / 1000)) : 300;
+        const color = pace < 235 ? '#fb7185' : pace < 275 ? '#fbbf24' : '#00f5d4';
+        L.polyline([[p1.lat, p1.lon], [p2.lat, p2.lon]], { color, weight: 4 }).addTo(routeGroup);
+        latlngs.push([p2.lat, p2.lon]);
+
+        if (splitDist >= 1000) {
+          splits.push({
+            km: splits.length + 1,
+            pace: splitTime / (splitDist / 1000),
+            elev: Math.round(splitElev),
+            hr: splitHr.length ? Math.round(splitHr.reduce((a,b)=>a+b,0)/splitHr.length) : '--',
+            cad: splitCad.length ? Math.round(splitCad.reduce((a,b)=>a+b,0)/splitCad.length) : '--'
+          });
+          splitDist = 0; splitTime = 0; splitElev = 0; splitHr = []; splitCad = [];
+        }
+      }
+
+      if (latlngs.length) map.fitBounds(latlngs, { padding: [20, 20] });
+
+      const avgPace = totalTime / (totalDist / 1000);
+      const avgHr = hrCount ? Math.round(hrSum / hrCount) : '--';
+
+      document.getElementById('mDist').textContent = (totalDist / 1000).toFixed(2) + ' km';
+      document.getElementById('mTime').textContent = formatDuration(totalTime);
+      document.getElementById('mPace').textContent = formatPace(avgPace);
+      document.getElementById('mElevHr').textContent = `+${Math.round(elevGain)}m / ${avgHr} bpm`;
+
+      // Tabla Splits
+      document.getElementById('splitsBody').innerHTML = splits.map(s => `
+        <tr>
+          <td><strong>Km ${s.km}</strong></td>
+          <td style="color:var(--primary);font-weight:700;">${formatPace(s.pace)}</td>
+          <td>+${s.elev} m</td>
+          <td>${s.hr} bpm</td>
+          <td>${s.cad} ppm</td>
+        </tr>
+      `).join('');
+
+      drawChart(points);
+      buildDiagnosis(splits, avgPace, elevGain);
+    }
+
+    function drawChart(points) {
+      const canvas = document.getElementById('chart');
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const eles = points.map(p => p.ele);
+      const hrs = points.map(p => p.hr || 140);
+      const minE = Math.min(...eles), maxE = Math.max(...eles) || 1;
+      const minH = Math.min(...hrs), maxH = Math.max(...hrs) || 1;
+
+      // Área Altitud (Turquesa)
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      points.forEach((p, i) => {
+        const x = (i / (points.length - 1)) * w;
+        const y = h - ((p.ele - minE) / (maxE - minE + 1)) * (h * 0.65) - 15;
+        ctx.lineTo(x, y);
+      });
+      ctx.lineTo(w, h);
+      ctx.fillStyle = 'rgba(0, 245, 212, 0.16)';
+      ctx.fill();
+
+      // Línea Pulso (Ámbar Dorado)
+      ctx.beginPath();
+      points.forEach((p, i) => {
+        const x = (i / (points.length - 1)) * w;
+        const y = h - (((p.hr || 140) - minH) / (maxH - minH + 1)) * (h * 0.7) - 15;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+
+    function buildDiagnosis(splits, avgPace, elevGain) {
+      const box = document.getElementById('diagnosisList');
+      if (splits.length < 2) {
+        box.innerHTML = `<div class="advice-item">Entrenamiento corto registrado. Sube una sesión de más de 2 km para evaluar evolución de ritmo y deriva cardíaca.</div>`;
+        return;
+      }
+
+      const half = Math.floor(splits.length / 2);
+      const firstHalfPace = splits.slice(0, half).reduce((a, b) => a + b.pace, 0) / half;
+      const secondHalfPace = splits.slice(half).reduce((a, b) => a + b.pace, 0) / (splits.length - half);
+      const diffPct = (((secondHalfPace - firstHalfPace) / firstHalfPace) * 100).toFixed(1);
+
+      let html = '';
+      if (secondHalfPace < firstHalfPace) {
+        html += `<div class="advice-item"><strong>✅ Excelente Split Negativo (${diffPct}%):</strong> Terminaste más rápido de lo que empezaste. Demuestra gran control energético y buena base aeróbica.</div>`;
+      } else {
+        html += `<div class="advice-item warn"><strong>⚠️ Pérdida de ritmo en la segunda mitad (+${diffPct}%):</strong> Saliste demasiado fuerte al inicio. Intenta contener los primeros 2 km un 3-4% más suaves para evitar fatiga prematura.</div>`;
+      }
+
+      const validCads = splits.filter(s => typeof s.cad === 'number');
+      if (validCads.length) {
+        const avgCad = Math.round(validCads.reduce((a, b) => a + b.cad, 0) / validCads.length);
+        if (avgCad < 172) {
+          html += `<div class="advice-item warn"><strong>👟 Aspecto técnico (Cadencia ${avgCad} ppm):</strong> Tu cadencia es algo baja; acortar ligeramente la zancada hacia 174-178 ppm reducirá el impacto articular y mejorará tu economía de carrera.</div>`;
+        } else {
+          html += `<div class="advice-item"><strong>👟 Cadencia eficiente (${avgCad} ppm):</strong> Muy buena frecuencia de paso, ideal para minimizar freno en cada apoyo.</div>`;
+        }
+      }
+
+      if (elevGain > 80) {
+        html += `<div class="advice-item"><strong>⛰️ Impacto del desnivel (+${Math.round(elevGain)} m):</strong> En subidas intenta mantener esfuerzo/pulso constante en lugar de forzar el mismo ritmo de llano.</div>`;
+      }
+      box.innerHTML = html;
+    }
+
+    // --- PESTAÑA 2: SERIES TRIATLÓN ---
+    const intervalPresets = {
+      run: [
+        { rep: 1, dist: '1000 m', sec: 222, hr: 164 },
+        { rep: 2, dist: '1000 m', sec: 220, hr: 169 },
+        { rep: 3, dist: '1000 m', sec: 221, hr: 173 },
+        { rep: 4, dist: '1000 m', sec: 225, hr: 176 },
+        { rep: 5, dist: '1000 m', sec: 218, hr: 179 }
+      ],
+      bike: [
+        { rep: 1, dist: '5 km', sec: 455, hr: 158 },
+        { rep: 2, dist: '5 km', sec: 452, hr: 162 },
+        { rep: 3, dist: '5 km', sec: 458, hr: 165 },
+        { rep: 4, dist: '5 km', sec: 450, hr: 168 }
+      ],
+      swim: [
+        { rep: 1, dist: '100 m', sec: 94, hr: 148 },
+        { rep: 2, dist: '100 m', sec: 95, hr: 152 },
+        { rep: 3, dist: '100 m', sec: 96, hr: 155 },
+        { rep: 4, dist: '100 m', sec: 96, hr: 157 },
+        { rep: 5, dist: '100 m', sec: 94, hr: 160 }
+      ]
+    };
+
+    function selectIntervalDisc(disc, btn) {
+      intervalDisc = disc;
+      document.querySelectorAll('#discSelector .seg-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderIntervalsAnalysis();
+    }
+
+    function renderIntervalsAnalysis() {
+      const data = intervalPresets[intervalDisc];
+      let factor = 1;
+      if (document.getElementById('facHeat').checked) factor -= 0.03;
+      if (document.getElementById('facWind').checked) factor -= 0.035;
+      if (document.getElementById('facBrick').checked) factor -= 0.025;
+      if (document.getElementById('facGear').checked) factor += 0.025;
+
+      const formatUnit = (sec) => {
+        if (intervalDisc === 'run') return formatPace(sec);
+        if (intervalDisc === 'swim') return `${Math.floor(sec/60)}:${String(Math.round(sec%60)).padStart(2,'0')} /100m`;
+        const kmh = (5 / (sec / 3600)).toFixed(1);
+        return `${kmh} km/h`;
+      };
+
+      const rows = data.map(item => {
+        const adjSec = item.sec * factor;
+        return `
+          <tr>
+            <td><strong>#${item.rep}</strong></td>
+            <td>${item.dist}</td>
+            <td>${formatDuration(item.sec)}</td>
+            <td>${formatUnit(item.sec)}</td>
+            <td style="color:var(--gold);font-weight:700;">${formatUnit(adjSec)}</td>
+            <td>${item.hr} bpm</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('intervalsTableBody').innerHTML = rows;
+
+      const avgSec = data.reduce((a, b) => a + b.sec, 0) / data.length;
+      const minSec = Math.min(...data.map(d => d.sec));
+      const maxSec = Math.max(...data.map(d => d.sec));
+      const consistency = (100 - ((maxSec - minSec) / avgSec) * 100).toFixed(1);
+
+      document.getElementById('intConsistency').textContent = consistency + '%';
+      document.getElementById('intAvgReal').textContent = formatUnit(avgSec);
+      document.getElementById('intAvgNorm').textContent = formatUnit(avgSec * factor);
+
+      document.getElementById('intervalDiagnosis').innerHTML = `
+        <div class="advice-item"><strong>📊 Estabilidad del bloque (${consistency}%):</strong> Variación mínima entre repeticiones. Tu cuerpo está asimilando bien la carga sin caer en fatiga neuromuscular brusca.</div>
+        <div class="advice-item warn"><strong>💡 Ajuste por contexto activo:</strong> Con los factores seleccionados, tu esfuerzo interno equivale a rodar a <strong>${formatUnit(avgSec * factor)}</strong> en condiciones neutras de competición.</div>
+      `;
+    }
+
+    // --- PESTAÑA 3: CALCULADORA BIDIRECCIONAL ---
+    function parseTimeToSec(str) {
+      if (!str) return 0;
+      const parts = str.trim().split(':').map(Number);
+      if (parts.length === 2) return (parts[0] * 60) + (parts[1] || 0);
+      if (parts.length === 3) return (parts[0] * 3600) + (parts[1] * 60) + (parts[2] || 0);
+      return Number(str) || 0;
+    }
+
+    function formatSecDetailed(sec) {
+      const m = Math.floor(sec / 60);
+      const s = (sec % 60).toFixed(1);
+      return `${String(m).padStart(2, '0')}:${s.padStart(4, '0')}`;
+    }
+
+    function setCalcDisc(disc, btn) {
+      calcDisc = disc;
+      btn.parentElement.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+
+      const label = document.getElementById('paceInputLabel');
+      const paceInput = document.getElementById('calcPace');
+      if (disc === 'run') {
+        label.textContent = 'Ritmo objetivo (mm:ss /km)';
+        paceInput.value = '03:45';
+      } else if (disc === 'swim') {
+        label.textContent = 'Ritmo objetivo (mm:ss /100m)';
+        paceInput.value = '01:35';
+      } else {
+        label.textContent = 'Velocidad objetivo (km/h)';
+        paceInput.value = '36.0';
+      }
+      recalculate();
+    }
+
+    function setCalcMode(mode) {
+      calcMode = mode;
+      document.getElementById('modePaceToTime').classList.toggle('active', mode === 'paceToTime');
+      document.getElementById('modeTimeToPace').classList.toggle('active', mode === 'timeToPace');
+      document.getElementById('inputPaceWrap').style.display = mode === 'paceToTime' ? 'flex' : 'none';
+      document.getElementById('inputTimeWrap').style.display = mode === 'timeToPace' ? 'flex' : 'none';
+      recalculate();
+    }
+
+    function applyPreset(val) {
+      if (!val) return;
+      const [disc, reps, dist, pace, rest] = val.split(',');
+      const btns = document.querySelectorAll('#tab-calc .seg-control')[0].querySelectorAll('.seg-btn');
+      const idx = disc === 'run' ? 0 : disc === 'bike' ? 1 : 2;
+      setCalcDisc(disc, btns[idx]);
+      setCalcMode('paceToTime');
+      document.getElementById('calcReps').value = reps;
+      document.getElementById('calcDist').value = dist;
+      document.getElementById('calcPace').value = pace;
+      document.getElementById('calcRest').value = rest;
+      recalculate();
+    }
+
+    function recalculate() {
+      const reps = Math.max(1, parseInt(document.getElementById('calcReps').value) || 1);
+      const dist = Math.max(10, parseFloat(document.getElementById('calcDist').value) || 400);
+      const restSec = parseTimeToSec(document.getElementById('calcRest').value);
+      const envFactor = parseFloat(document.getElementById('calcEnvFactor').value) || 0;
+
+      let baseRepSec = 0;
+
+      if (calcMode === 'paceToTime') {
+        const rawPace = document.getElementById('calcPace').value;
+        if (calcDisc === 'run') {
+          const secPerKm = parseTimeToSec(rawPace);
+          baseRepSec = secPerKm * (dist / 1000);
+        } else if (calcDisc === 'swim') {
+          const secPer100 = parseTimeToSec(rawPace);
+          baseRepSec = secPer100 * (dist / 100);
+        } else {
+          const kmh = parseFloat(rawPace) || 30;
+          baseRepSec = ((dist / 1000) / kmh) * 3600;
+        }
+      } else {
+        baseRepSec = parseTimeToSec(document.getElementById('calcTargetTime').value);
+      }
+
+      const finalRepSec = baseRepSec * (1 + envFactor);
+      const workTotal = finalRepSec * reps;
+      const sessionTotal = workTotal + restSec * Math.max(0, reps - 1);
+
+      // Calcular ritmo equivalente resultante
+      let paceText = '';
+      if (calcDisc === 'run') {
+        const secKm = finalRepSec / (dist / 1000);
+        paceText = formatPace(secKm);
+      } else if (calcDisc === 'swim') {
+        const sec100 = finalRepSec / (dist / 100);
+        paceText = `${Math.floor(sec100/60)}:${String(Math.round(sec100%60)).padStart(2,'0')} /100m`;
+      } else {
+        const kmh = ((dist / 1000) / (finalRepSec / 3600)).toFixed(1);
+        paceText = `${kmh} km/h`;
+      }
+
+      document.getElementById('resRepTime').textContent = formatSecDetailed(finalRepSec);
+      document.getElementById('resPace').textContent = paceText;
+      document.getElementById('resWorkTotal').textContent = formatDuration(workTotal);
+      document.getElementById('resSessionTotal').textContent = formatDuration(sessionTotal);
+      document.getElementById('resAdjustedNote').textContent = `Ajuste aplicado: ${envFactor >= 0 ? '+' : ''}${(envFactor * 100).toFixed(1)}%`;
+
+      // Parciales internos de la serie (25%, 50%, 75%, 100%)
+      const splitsHtml = [0.25, 0.5, 0.75, 1].map(pct => {
+        const subDist = Math.round(dist * pct);
+        const subSec = finalRepSec * pct;
+        return `<div class="metric-box"><div class="lbl">Paso ${subDist} m</div><div class="val" style="font-size:1.05rem;">${formatSecDetailed(subSec)}</div></div>`;
+      }).join('');
+      document.getElementById('repSplitsGrid').innerHTML = splitsHtml;
+
+      // Proyección en competición
+      const projBox = document.getElementById('raceProjections');
+      if (calcDisc === 'run') {
+        const secKm = finalRepSec / (dist / 1000);
+        projBox.innerHTML = `
+          <div class="metric-box"><div class="lbl">5K Competición (estimado)</div><div class="val gold">${formatDuration(secKm * 5 * 1.03)}</div></div>
+          <div class="metric-box"><div class="lbl">10K Competición (estimado)</div><div class="val gold">${formatDuration(secKm * 10 * 1.06)}</div></div>
+        `;
+      } else if (calcDisc === 'swim') {
+        const sec100 = finalRepSec / (dist / 100);
+        projBox.innerHTML = `
+          <div class="metric-box"><div class="lbl">Triatlón Sprint (750 m)</div><div class="val gold">${formatDuration(sec100 * 7.5 * 1.02)}</div></div>
+          <div class="metric-box"><div class="lbl">Triatlón Olímpico (1500 m)</div><div class="val gold">${formatDuration(sec100 * 15 * 1.04)}</div></div>
+        `;
+      } else {
+        const kmh = (dist / 1000) / (finalRepSec / 3600);
+        projBox.innerHTML = `
+          <div class="metric-box"><div class="lbl">Segmento Sprint (20 km)</div><div class="val gold">${formatDuration((20 / kmh) * 3600)}</div></div>
+          <div class="metric-box"><div class="lbl">Segmento Olímpico (40 km)</div><div class="val gold">${formatDuration((40 / (kmh * 0.96)) * 3600)}</div></div>
+        `;
+      }
+    }
+
+    // --- ARRANQUE ---
+    window.addEventListener('DOMContentLoaded', () => {
+      initMap();
+      loadSampleWorkout();
+      renderIntervalsAnalysis();
+      recalculate();
+    });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
